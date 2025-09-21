@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Command - Linux Admin Dashboard{% endblock %}
+
+{% block page_title %}Edit Command{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="bi bi-pencil"></i> Edit Command</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Command Name</label>
+                        <input type="text" class="form-control" id="name" name="name" value="{{ command.name }}" required>
+                        <div class="form-text">A descriptive name for this command</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="command" class="form-label">Command</label>
+                        <textarea class="form-control" id="command" name="command" rows="4" required>{{ command.command }}</textarea>
+                        <div class="form-text">The actual command to execute</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3">{{ command.description or '' }}</textarea>
+                        <div class="form-text">Optional description of what this command does</div>
+                    </div>
+                    
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary me-md-2">
+                            <i class="bi bi-arrow-left"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> Update Command
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Command Info -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h6><i class="bi bi-info-circle"></i> Command Information</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <strong>Created:</strong> {{ command.created_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Last Updated:</strong> {{ command.updated_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

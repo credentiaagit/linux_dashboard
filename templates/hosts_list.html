@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}Hosts Management{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="bi bi-server"></i> Hosts Management</h2>
+                <a href="{{ url_for('add_host') }}" class="btn btn-primary">
+                    <i class="bi bi-plus-circle"></i> Add New Host
+                </a>
+            </div>
+
+            {% if hosts %}
+                <div class="row">
+                    {% for host in hosts %}
+                    <div class="col-md-6 col-lg-4 mb-4">
+                        <div class="card h-100">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <h5 class="mb-0">
+                                    <i class="bi bi-server"></i> {{ host.name }}
+                                </h5>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="{{ url_for('edit_host', host_id=host.id) }}">
+                                            <i class="bi bi-pencil"></i> Edit
+                                        </a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item text-danger" href="#" onclick="confirmDelete({{ host.id }}, '{{ host.name }}')">
+                                            <i class="bi bi-trash"></i> Delete
+                                        </a></li>
+                                    </ul>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="row mb-2">
+                                    <div class="col-4"><strong>Hostname:</strong></div>
+                                    <div class="col-8"><code>{{ host.hostname }}</code></div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-4"><strong>Port:</strong></div>
+                                    <div class="col-8">{{ host.port }}</div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-4"><strong>Username:</strong></div>
+                                    <div class="col-8">{{ host.username }}</div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-4"><strong>Password:</strong></div>
+                                    <div class="col-8">
+                                        <span class="text-muted">••••••••</span>
+                                    </div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-4"><strong>Created:</strong></div>
+                                    <div class="col-8">{{ host.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                                </div>
+                            </div>
+                            <div class="card-footer">
+                                <div class="d-flex justify-content-between">
+                                    <a href="{{ url_for('edit_host', host_id=host.id) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil"></i> Edit
+                                    </a>
+                                    <button class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ host.id }}, '{{ host.name }}')">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-server display-1 text-muted"></i>
+                    <h3 class="mt-3 text-muted">No Hosts Found</h3>
+                    <p class="text-muted">You haven't added any hosts yet. Add your first host to get started.</p>
+                    <a href="{{ url_for('add_host') }}" class="btn btn-primary btn-lg">
+                        <i class="bi bi-plus-circle"></i> Add Your First Host
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the host <strong id="hostName"></strong>?</p>
+                <p class="text-danger"><small>This action cannot be undone.</small></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Delete Host</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function confirmDelete(hostId, hostName) {
+    document.getElementById('hostName').textContent = hostName;
+    document.getElementById('deleteForm').action = '/delete_host/' + hostId;
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+</script>
+{% endblock %}

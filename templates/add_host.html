@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block title %}Add Host - Linux Admin Dashboard{% endblock %}
+
+{% block page_title %}Add New Host{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="bi bi-server"></i> Add New Host</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Host Name</label>
+                        <input type="text" class="form-control" id="name" name="name" placeholder="e.g., Web Server 1" required>
+                        <div class="form-text">A friendly name to identify this host</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="hostname" class="form-label">Hostname/IP Address</label>
+                        <input type="text" class="form-control" id="hostname" name="hostname" placeholder="e.g., 192.168.1.100 or server.example.com" required>
+                        <div class="form-text">The IP address or hostname of the server</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="username" name="username" placeholder="e.g., root, admin, ubuntu" required>
+                        <div class="form-text">SSH username for authentication</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required>
+                        <div class="form-text">SSH password for authentication</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="port" class="form-label">SSH Port</label>
+                        <input type="number" class="form-control" id="port" name="port" value="22" min="1" max="65535" required>
+                        <div class="form-text">SSH port (default: 22)</div>
+                    </div>
+                    
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="{{ url_for('hosts_list') }}" class="btn btn-secondary me-md-2">
+                            <i class="bi bi-arrow-left"></i> Cancel
+                        </a>
+                        <button type="button" class="btn btn-outline-info me-md-2" onclick="testConnection()">
+                            <i class="bi bi-wifi"></i> Test Connection
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-plus-circle"></i> Add Host
+                        </button>
+                    </div>
+                </form>
+                
+                <!-- Connection Test Result -->
+                <div id="connectionTestResult" class="mt-3" style="display: none;">
+                    <div class="alert" id="connectionAlert" role="alert">
+                        <div class="d-flex align-items-center">
+                            <span id="connectionIcon" class="me-2"></span>
+                            <span id="connectionMessage"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Security Notice -->
+        <div class="alert alert-info mt-3" role="alert">
+            <h6><i class="bi bi-info-circle"></i> Security Notice</h6>
+            <p class="mb-0">
+                <strong>Important:</strong> This dashboard stores host credentials in the database. 
+                For production use, consider implementing:
+            </p>
+            <ul class="mb-0 mt-2">
+                <li>SSH key-based authentication</li>
+                <li>Encrypted credential storage</li>
+                <li>Role-based access control</li>
+                <li>Audit logging</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function testConnection() {
+    const hostname = document.getElementById('hostname').value;
+    const port = document.getElementById('port').value;
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    
+    if (!hostname || !port || !username || !password) {
+        showConnectionResult(false, 'Please fill in all fields before testing connection.');
+        return;
+    }
+    
+    // Show loading state
+    const testButton = document.querySelector('button[onclick="testConnection()"]');
+    const originalText = testButton.innerHTML;
+    testButton.innerHTML = '<i class="bi bi-hourglass-split"></i> Testing...';
+    testButton.disabled = true;
+    
+    // Hide previous results
+    document.getElementById('connectionTestResult').style.display = 'none';
+    
+    // Test connection via AJAX
+    fetch('/test_connection', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            hostname: hostname,
+            port: parseInt(port),
+            username: username,
+            password: password
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showConnectionResult(true, data.message);
+        } else {
+            showConnectionResult(false, data.message);
+        }
+    })
+    .catch(error => {
+        showConnectionResult(false, 'Connection test failed: ' + error.message);
+    })
+    .finally(() => {
+        // Restore button state
+        testButton.innerHTML = originalText;
+        testButton.disabled = false;
+    });
+}
+
+function showConnectionResult(success, message) {
+    const resultDiv = document.getElementById('connectionTestResult');
+    const alertDiv = document.getElementById('connectionAlert');
+    const iconSpan = document.getElementById('connectionIcon');
+    const messageSpan = document.getElementById('connectionMessage');
+    
+    // Set message
+    messageSpan.textContent = message;
+    
+    // Set styling based on result
+    if (success) {
+        alertDiv.className = 'alert alert-success';
+        iconSpan.innerHTML = '<i class="bi bi-check-circle-fill"></i>';
+    } else {
+        alertDiv.className = 'alert alert-danger';
+        iconSpan.innerHTML = '<i class="bi bi-x-circle-fill"></i>';
+    }
+    
+    // Show result
+    resultDiv.style.display = 'block';
+    
+    // Scroll to result
+    resultDiv.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+{% endblock %}

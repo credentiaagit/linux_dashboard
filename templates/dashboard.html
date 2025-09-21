@@ -1,0 +1,550 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Linux Admin Dashboard{% endblock %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<style>
+/* Custom scrollbar styling */
+.saved-commands-scroll::-webkit-scrollbar,
+.recent-executions-scroll::-webkit-scrollbar {
+    width: 8px;
+}
+
+.saved-commands-scroll::-webkit-scrollbar-track,
+.recent-executions-scroll::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+.saved-commands-scroll::-webkit-scrollbar-thumb,
+.recent-executions-scroll::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+
+.saved-commands-scroll::-webkit-scrollbar-thumb:hover,
+.recent-executions-scroll::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* Smooth scrolling */
+.saved-commands-scroll,
+.recent-executions-scroll {
+    scroll-behavior: smooth;
+}
+
+/* Sticky header for table */
+.sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #f8f9fa !important;
+}
+</style>
+
+<!-- Quick Stats -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <i class="bi bi-server text-primary" style="font-size: 2rem;"></i>
+                <h5 class="card-title mt-2">{{ hosts|length }}</h5>
+                <p class="card-text">Hosts</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <i class="bi bi-terminal text-success" style="font-size: 2rem;"></i>
+                <h5 class="card-title mt-2">{{ saved_commands|length }}</h5>
+                <p class="card-text">Saved Commands</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <i class="bi bi-clock-history text-warning" style="font-size: 2rem;"></i>
+                <h5 class="card-title mt-2">{{ recent_executions|length }}</h5>
+                <p class="card-text">Recent Executions</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <i class="bi bi-person-circle text-info" style="font-size: 2rem;"></i>
+                <h5 class="card-title mt-2">{{ current_user.username }}</h5>
+                <p class="card-text">Current User</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Quick Command Execution -->
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="bi bi-terminal"></i> Quick Command Execution</h5>
+            </div>
+            <div class="card-body">
+                <form id="quickCommandForm">
+                    <div class="mb-3">
+                        <label for="hostSelect" class="form-label">Select Host</label>
+                        <select class="form-select" id="hostSelect" required>
+                            <option value="">Choose a host...</option>
+                            {% for host in hosts %}
+                            <option value="{{ host.id }}">{{ host.name }} ({{ host.hostname }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="quickCommand" class="form-label">Command</label>
+                        <input type="text" class="form-control" id="quickCommand" placeholder="Enter command to execute..." required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-play-circle"></i> Execute
+                    </button>
+                </form>
+                
+                <!-- Command Output -->
+                <div id="commandOutput" class="mt-3" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6>Output:</h6>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="toggleOutput()">
+                            <i class="bi bi-chevron-up" id="outputToggleIcon"></i>
+                        </button>
+                    </div>
+                    <div class="output-container" id="outputContent">
+                        <pre id="outputText"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Saved Commands -->
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="bi bi-bookmark"></i> Saved Commands</h5>
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#saveCommandModal">
+                    <i class="bi bi-plus-circle"></i> Add Command
+                </button>
+            </div>
+            <div class="card-body">
+                {% if saved_commands %}
+                    <div class="list-group saved-commands-scroll" style="max-height: 400px; overflow-y: auto;">
+                        {% for command in saved_commands %}
+                        <div class="list-group-item command-item">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">{{ command.name }}</h6>
+                                <small>{{ command.created_at.strftime('%Y-%m-%d') }}</small>
+                            </div>
+                            <p class="mb-1 text-muted">{{ command.description or 'No description' }}</p>
+                            <div class="mt-2">
+                                <button class="btn btn-sm btn-outline-primary" onclick="loadCommand('{{ command.name }}')">
+                                    <i class="bi bi-arrow-right-circle"></i> Load
+                                </button>
+                                <button class="btn btn-sm btn-outline-success" onclick="executeSavedCommand({{ command.id }})">
+                                    <i class="bi bi-play"></i> Run
+                                </button>
+                                <a href="{{ url_for('edit_command', command_id=command.id) }}" class="btn btn-sm btn-outline-warning">
+                                    <i class="bi bi-pencil"></i> Edit
+                                </a>
+                                <a href="{{ url_for('delete_command', command_id=command.id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Are you sure?')">
+                                    <i class="bi bi-trash"></i> Delete
+                                </a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="bi bi-bookmark text-muted" style="font-size: 3rem;"></i>
+                        <h6 class="text-muted mt-3">No saved commands yet</h6>
+                        <p class="text-muted">Save frequently used commands for quick access</p>
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#saveCommandModal">
+                            <i class="bi bi-plus-circle"></i> Save Your First Command
+                        </button>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Executions -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="bi bi-clock-history"></i> Recent Command Executions</h5>
+                <button class="btn btn-sm btn-outline-secondary" onclick="refreshRecentExecutionsTable()" title="Refresh">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+            </div>
+            <div class="card-body">
+                {% if recent_executions %}
+                    <div class="table-responsive recent-executions-scroll" style="max-height: 400px; overflow-y: auto;">
+                        <table class="table table-hover" id="recentExecutionsTable">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Host</th>
+                                    <th>Command</th>
+                                    <th>Exit Code</th>
+                                    <th>Executed At</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for execution in recent_executions %}
+                                <tr>
+                                    <td>{{ execution.host_name }}</td>
+                                    <td><code>{{ execution.command[:50] }}{% if execution.command|length > 50 %}...{% endif %}</code></td>
+                                    <td>
+                                        <span class="badge bg-{{ 'success' if execution.exit_code == 0 else 'danger' }}">
+                                            {{ execution.exit_code }}
+                                        </span>
+                                    </td>
+                                    <td>{{ execution.executed_at }}</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-info" onclick="showExecutionOutput({{ execution.id }})">
+                                            <i class="bi bi-eye"></i> View Output
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="table-responsive recent-executions-scroll" style="max-height: 400px; overflow-y: auto;">
+                        <table class="table table-hover" id="recentExecutionsTable">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Host</th>
+                                    <th>Command</th>
+                                    <th>Exit Code</th>
+                                    <th>Executed At</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Rows will be added dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted text-center mt-3">No command executions yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Floating Action Button for Quick Command Save -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1000;">
+    <button class="btn btn-primary rounded-circle shadow-lg" data-bs-toggle="modal" data-bs-target="#saveCommandModal" title="Save Command">
+        <i class="bi bi-plus-lg" style="font-size: 1.2rem;"></i>
+    </button>
+</div>
+
+<!-- Save Command Modal -->
+<div class="modal fade" id="saveCommandModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-bookmark-plus"></i> Save Command</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('save_command') }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="commandName" class="form-label">Command Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="commandName" name="name" required 
+                               placeholder="e.g., List Files, Check Disk Space, Restart Service">
+                        <div class="form-text">Choose a descriptive name for this command</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="commandText" class="form-label">Command <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="commandText" name="command" rows="4" required 
+                                  placeholder="Enter the command to execute..."></textarea>
+                        <div class="form-text">The actual command that will be executed on the host</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="commandDescription" class="form-label">Description</label>
+                        <textarea class="form-control" id="commandDescription" name="description" rows="2" 
+                                  placeholder="Optional description of what this command does..."></textarea>
+                        <div class="form-text">Helpful description for future reference</div>
+                    </div>
+                    
+                    <!-- Quick Command Templates -->
+                    <div class="mb-3">
+                        <label class="form-label">Quick Templates</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTemplate('ls -la', 'List Files', 'List all files with details')">
+                                <i class="bi bi-list"></i> List Files
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTemplate('df -h', 'Disk Usage', 'Show disk space usage')">
+                                <i class="bi bi-hdd"></i> Disk Usage
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTemplate('free -h', 'Memory Usage', 'Show memory usage')">
+                                <i class="bi bi-memory"></i> Memory
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTemplate('ps aux', 'Running Processes', 'Show running processes')">
+                                <i class="bi bi-cpu"></i> Processes
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTemplate('systemctl status', 'Service Status', 'Check service status')">
+                                <i class="bi bi-gear"></i> Service Status
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-bookmark-plus"></i> Save Command
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Execution Output Modal -->
+<div class="modal fade" id="executionOutputModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-terminal"></i> Command Output</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="output-container" style="max-height: 500px;">
+                    <pre id="modalOutputText"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let outputExpanded = true;
+
+function toggleOutput() {
+    const content = document.getElementById('outputContent');
+    const icon = document.getElementById('outputToggleIcon');
+    
+    if (outputExpanded) {
+        content.style.display = 'none';
+        icon.className = 'bi bi-chevron-down';
+    } else {
+        content.style.display = 'block';
+        icon.className = 'bi bi-chevron-up';
+    }
+    outputExpanded = !outputExpanded;
+}
+
+function loadCommand(commandName) {
+    // Fetch saved commands from API to find the command
+    fetch('/api/saved_commands')
+        .then(response => response.json())
+        .then(commands => {
+            const command = commands.find(cmd => cmd.name === commandName);
+            if (command) {
+                document.getElementById('quickCommand').value = command.command;
+            } else {
+                alert('Command not found');
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching commands:', error);
+            alert('Error loading command');
+        });
+}
+
+function executeSavedCommand(commandId) {
+    const hostSelect = document.getElementById('hostSelect');
+    const quickCommand = document.getElementById('quickCommand');
+    
+    if (!hostSelect.value) {
+        alert('Please select a host first');
+        return;
+    }
+    
+    // Get the command from the saved commands
+    const commandElement = document.querySelector(`[onclick="executeSavedCommand(${commandId})"]`).closest('.list-group-item');
+    const commandName = commandElement.querySelector('h6').textContent;
+    
+    // Fetch saved commands from API
+    fetch('/api/saved_commands')
+        .then(response => response.json())
+        .then(commands => {
+            const command = commands.find(cmd => cmd.name === commandName);
+            if (command) {
+                quickCommand.value = command.command;
+                executeCommand();
+            } else {
+                alert('Command not found');
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching commands:', error);
+            alert('Error loading command');
+        });
+}
+
+function executeCommand() {
+    const hostId = document.getElementById('hostSelect').value;
+    const command = document.getElementById('quickCommand').value;
+    
+    if (!hostId || !command) {
+        alert('Please select a host and enter a command');
+        return;
+    }
+    
+    const outputDiv = document.getElementById('commandOutput');
+    const outputText = document.getElementById('outputText');
+    
+    outputDiv.style.display = 'block';
+    outputText.textContent = 'Executing command...';
+    
+    fetch('/execute_command', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            host_id: hostId,
+            command: command
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.error) {
+            outputText.textContent = 'Error: ' + data.error;
+        } else {
+            outputText.textContent = data.output || 'No output';
+            // Update the recent executions table with the execution ID
+            updateRecentExecutionsTable(hostId, command, data.exit_code, data.execution_id);
+        }
+    })
+    .catch(error => {
+        outputText.textContent = 'Error: ' + error.message;
+    });
+}
+
+function showExecutionOutput(executionId) {
+    // Fetch execution details from session via API
+    fetch(`/api/execution/${executionId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                document.getElementById('modalOutputText').textContent = 'Error: ' + data.error;
+            } else {
+                const output = data.output || 'No output available';
+                document.getElementById('modalOutputText').textContent = output;
+            }
+            new bootstrap.Modal(document.getElementById('executionOutputModal')).show();
+        })
+        .catch(error => {
+            console.error('Error fetching execution details:', error);
+            document.getElementById('modalOutputText').textContent = 'Error fetching execution details.';
+            new bootstrap.Modal(document.getElementById('executionOutputModal')).show();
+        });
+}
+
+// Form submission
+document.getElementById('quickCommandForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    executeCommand();
+});
+
+// Template loading function
+function loadTemplate(command, name, description) {
+    document.getElementById('commandText').value = command;
+    document.getElementById('commandName').value = name;
+    document.getElementById('commandDescription').value = description;
+}
+
+// Auto-populate command from quick execution area
+document.getElementById('saveCommandModal').addEventListener('show.bs.modal', function() {
+    const quickCommand = document.getElementById('quickCommand').value;
+    if (quickCommand && !document.getElementById('commandText').value) {
+        document.getElementById('commandText').value = quickCommand;
+    }
+});
+
+// Function to update the recent executions table
+function updateRecentExecutionsTable(hostId, command, exitCode, executionId) {
+    // Get the host name from the select element
+    const hostSelect = document.getElementById('hostSelect');
+    const selectedOption = hostSelect.options[hostSelect.selectedIndex];
+    const hostName = selectedOption.text.split(' (')[0]; // Extract host name before the IP
+    
+    // Create a new row for the table
+    const tableBody = document.querySelector('#recentExecutionsTable tbody');
+    if (!tableBody) return;
+    
+    // Hide the "No executions yet" message if it exists
+    const noExecutionsMsg = tableBody.parentElement.parentElement.querySelector('p.text-muted');
+    if (noExecutionsMsg) {
+        noExecutionsMsg.style.display = 'none';
+    }
+    
+    // Create new row
+    const newRow = document.createElement('tr');
+    newRow.innerHTML = `
+        <td>${hostName}</td>
+        <td><code>${command.length > 50 ? command.substring(0, 50) + '...' : command}</code></td>
+        <td><span class="badge bg-${exitCode === 0 ? 'success' : 'danger'}">${exitCode}</span></td>
+        <td>${new Date().toLocaleString()}</td>
+        <td><button class="btn btn-sm btn-outline-info" onclick="showExecutionOutput(${executionId})"><i class="bi bi-eye"></i> View Output</button></td>
+    `;
+    
+    // Insert at the top of the table
+    tableBody.insertBefore(newRow, tableBody.firstChild);
+    
+    // Remove the last row if we have more than 10 rows
+    const rows = tableBody.querySelectorAll('tr');
+    if (rows.length > 10) {
+        tableBody.removeChild(rows[rows.length - 1]);
+    }
+}
+
+// Function to refresh the entire recent executions table
+function refreshRecentExecutionsTable() {
+    fetch('/api/recent_executions')
+        .then(response => response.json())
+        .then(executions => {
+            const tableBody = document.querySelector('#recentExecutionsTable tbody');
+            if (!tableBody) return;
+            
+            // Clear existing rows
+            tableBody.innerHTML = '';
+            
+            // Add new rows
+            executions.forEach(execution => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${execution.host_name}</td>
+                    <td><code>${execution.command.length > 50 ? execution.command.substring(0, 50) + '...' : execution.command}</code></td>
+                    <td><span class="badge bg-${execution.exit_code === 0 ? 'success' : 'danger'}">${execution.exit_code}</span></td>
+                    <td>${execution.executed_at}</td>
+                    <td><button class="btn btn-sm btn-outline-info" onclick="showExecutionOutput(${execution.id})"><i class="bi bi-eye"></i> View Output</button></td>
+                `;
+                tableBody.appendChild(row);
+            });
+        })
+        .catch(error => {
+            console.error('Error refreshing executions table:', error);
+        });
+}
+</script>
+{% endblock %}

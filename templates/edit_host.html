@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Host{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="bi bi-pencil"></i> Edit Host: {{ host.name }}</h4>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Host Name</label>
+                            <input type="text" class="form-control" id="name" name="name" value="{{ form.name.data }}" required>
+                            <div class="form-text">A friendly name to identify this host</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="hostname" class="form-label">Hostname/IP Address</label>
+                            <input type="text" class="form-control" id="hostname" name="hostname" value="{{ form.hostname.data }}" required>
+                            <div class="form-text">The IP address or hostname of the server</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="username" class="form-label">Username</label>
+                            <input type="text" class="form-control" id="username" name="username" value="{{ form.username.data }}" required>
+                            <div class="form-text">SSH username for authentication</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="password" name="password" value="{{ form.password.data }}" required>
+                                <button class="btn btn-outline-secondary" type="button" onclick="togglePassword()">
+                                    <i class="bi bi-eye" id="toggleIcon"></i>
+                                </button>
+                            </div>
+                            <div class="form-text">SSH password for authentication</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="port" class="form-label">Port</label>
+                            <input type="number" class="form-control" id="port" name="port" value="{{ form.port.data }}" min="1" max="65535" required>
+                            <div class="form-text">SSH port (default is 22)</div>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between">
+                            <a href="{{ url_for('hosts_list') }}" class="btn btn-secondary">
+                                <i class="bi bi-arrow-left"></i> Back to Hosts
+                            </a>
+                            <div>
+                                <button type="button" class="btn btn-outline-info me-2" onclick="testConnection()">
+                                    <i class="bi bi-wifi"></i> Test Connection
+                                </button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-check-circle"></i> Update Host
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                    
+                    <!-- Connection Test Result -->
+                    <div id="connectionTestResult" class="mt-3" style="display: none;">
+                        <div class="alert" id="connectionAlert" role="alert">
+                            <div class="d-flex align-items-center">
+                                <span id="connectionIcon" class="me-2"></span>
+                                <span id="connectionMessage"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePassword() {
+    const passwordField = document.getElementById('password');
+    const toggleIcon = document.getElementById('toggleIcon');
+    
+    if (passwordField.type === 'password') {
+        passwordField.type = 'text';
+        toggleIcon.className = 'bi bi-eye-slash';
+    } else {
+        passwordField.type = 'password';
+        toggleIcon.className = 'bi bi-eye';
+    }
+}
+
+function testConnection() {
+    const hostname = document.getElementById('hostname').value;
+    const port = document.getElementById('port').value;
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    
+    if (!hostname || !port || !username || !password) {
+        showConnectionResult(false, 'Please fill in all fields before testing connection.');
+        return;
+    }
+    
+    // Show loading state
+    const testButton = document.querySelector('button[onclick="testConnection()"]');
+    const originalText = testButton.innerHTML;
+    testButton.innerHTML = '<i class="bi bi-hourglass-split"></i> Testing...';
+    testButton.disabled = true;
+    
+    // Hide previous results
+    document.getElementById('connectionTestResult').style.display = 'none';
+    
+    // Test connection via AJAX
+    fetch('/test_connection', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            hostname: hostname,
+            port: parseInt(port),
+            username: username,
+            password: password
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showConnectionResult(true, data.message);
+        } else {
+            showConnectionResult(false, data.message);
+        }
+    })
+    .catch(error => {
+        showConnectionResult(false, 'Connection test failed: ' + error.message);
+    })
+    .finally(() => {
+        // Restore button state
+        testButton.innerHTML = originalText;
+        testButton.disabled = false;
+    });
+}
+
+function showConnectionResult(success, message) {
+    const resultDiv = document.getElementById('connectionTestResult');
+    const alertDiv = document.getElementById('connectionAlert');
+    const iconSpan = document.getElementById('connectionIcon');
+    const messageSpan = document.getElementById('connectionMessage');
+    
+    // Set message
+    messageSpan.textContent = message;
+    
+    // Set styling based on result
+    if (success) {
+        alertDiv.className = 'alert alert-success';
+        iconSpan.innerHTML = '<i class="bi bi-check-circle-fill"></i>';
+    } else {
+        alertDiv.className = 'alert alert-danger';
+        iconSpan.innerHTML = '<i class="bi bi-x-circle-fill"></i>';
+    }
+    
+    // Show result
+    resultDiv.style.display = 'block';
+    
+    // Scroll to result
+    resultDiv.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+{% endblock %}
