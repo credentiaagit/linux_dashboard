@@ -6,3 +6,4 @@ WTForms==3.0.1
 Werkzeug==2.3.7
 paramiko==3.3.1
 cryptography==41.0.4
+email_validator==2.3.0
